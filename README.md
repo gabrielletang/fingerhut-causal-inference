@@ -1,6 +1,6 @@
 # Fingerhut promotion dispatch
 
-Jingchun Zhang’s causal inference course project on Fingerhut’s February 1, 2022 promotion dispatch. The analysis compares seven-day shipment risk in the frozen dispatch cohort with a forecast standardized from earlier Tuesday cohorts. The observed risk exceeded the primary forecast by 0.06513 percentage points on 278,384 supported episodes. The calendar-level uncertainty leaves the causal effect unresolved.
+Jingchun Zhang and Jiawen Tang studied Fingerhut’s February 1, 2022 promotion dispatch for their STATS 420 causal inference course project. The analysis compares seven-day shipment risk in the frozen dispatch cohort with a forecast standardized from earlier Tuesday cohorts. The observed risk exceeded the primary forecast by 0.06513 percentage points on 278,384 supported episodes. The calendar-level uncertainty leaves the causal effect unresolved.
 
 ## Reproduce the analysis
 

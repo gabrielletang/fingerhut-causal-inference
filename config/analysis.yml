@@ -1,0 +1,207 @@
+protocol_version: 1
+task_b_input: audit/cohort_manifest.json
+manifest_schema_version: 1
+fit_outcome_models_in_task_b: false
+
+sources:
+  cohorts:
+    manifest_output: data/derived/cohorts.parquet
+    key: [index_at_utc, customer_id, account_id, episode_start_at_utc]
+    last_baseline_activity: last_activity_at_utc
+    outcome: shipped_within_7d
+    outcome_timestamp: shipment_at_utc
+    outcome_complete: followup_complete
+    issuance_description_only:
+      [issued_in_index_hour, first_index_hour_promotion_at_utc, index_hour_complete]
+    audit_only: observed_same_episode_activity_7d
+  promotion_hours:
+    manifest_output: data/derived/promotion_hours.parquet
+    key: hour_start_at_utc
+    count: distinct_pair_recipients
+    complete: hour_complete
+  source_events:
+    manifest_path: [sources, event_export]
+    timestamp_and_pair_rules: [event_time, pair_and_ties]
+    event_type_field: event_name
+    shipment_event_manifest_path: [event_mapping, shipment]
+  table1:
+    manifest_output: results/table1_cohort.csv
+    stratum_field: stratum
+    reference_stratum: Prior order
+    reference_fields: [eligible_episodes, issued_episodes, shipped_episodes]
+
+calendar:
+  timezone: UTC
+  weekday: Tuesday
+  utc_time: "07:00:00"
+  first_index_at_utc: "2021-01-05T07:00:00Z"
+  last_index_at_utc: "2022-02-01T07:00:00Z"
+  candidate_dates: 57
+  historical_candidate_dates: 56
+  step_days: 7
+  manifest_complete_seven_day_dates: 57
+  manifest_observed_start_at_utc: "2020-11-03T03:31:30Z"
+  manifest_observed_through_at_utc: "2023-09-20T12:29:58Z"
+
+estimand:
+  index_at_utc: "2022-02-01T07:00:00Z"
+  target_scope: all_frozen_eligible_episodes
+  observed_regime: dispatch_as_implemented
+  alternative_regime: cancel_index_dispatch_continue_routine_targeting
+  allow_downstream_processes_under_each_regime: true
+  effect_direction: observed_regime_minus_alternative_regime
+  units: percentage_points
+  target_checkpoints:
+    eligible_episodes: 278485
+    issued_episodes: 230993
+    shipped_episodes: 1958
+  eligibility:
+    manifest_boundary_rules: [episode, eligibility, baseline]
+    gap_reset_days: 60
+    activity_recency_days_open_interval: [0, 60]
+    requires_future_activity: false
+  outcome:
+    manifest_boundary_rules: [shipment, coverage]
+    relative_interval: "[cutoff, cutoff + 7 days)"
+    horizon_days: 7
+    same_episode: true
+    incomplete_label: null
+  issuance:
+    manifest_boundary_rules: [issuance, coverage]
+    relative_interval: "[cutoff, cutoff + 1 hour)"
+    same_episode: true
+
+comparison_dates:
+  primary:
+    label: historical_benchmark
+    known_at_index_rule: manifest_tuesday_calendar_and_nonempty_frozen_cohort
+    advance_dispatch_schedule_in_manifest: false
+    use_realized_volume_screen: false
+  retrospective:
+    label: retrospective_volume_screen
+    purpose: [replication, sensitivity]
+    relative_interval: "[cutoff, cutoff + 7 days)"
+    complete_hours_required: 168
+    exclude_when_any_hour_count_gte: 1000
+    hour_data_missing_or_incomplete: unclassifiable
+    apply_to: [historical_donors, retrospective_placebo_scoring]
+    retain_february_1_target: true
+  rolling_training:
+    lookback_weeks: 12
+    relative_interval: "[cutoff - lookback_weeks, cutoff)"
+    maximum_candidate_dates: equal_to_lookback_weeks
+    donor_followup_must_be_complete: true
+    donor_followup_end_must_be_at_or_before_forecast_cutoff: true
+    missing_or_unusable_dates: skip_and_record_reasons_without_backfill
+    minimum_usable_training_dates: 8
+    rule_below_minimum: no_forecast
+    first_primary_placebo_with_enough_calendar_slots_at_utc: "2021-03-02T07:00:00Z"
+    february_1_first_donor_slot_at_utc: "2021-11-09T07:00:00Z"
+    february_1_last_donor_slot_at_utc: "2022-01-25T07:00:00Z"
+  backtests:
+    target: own_frozen_cohort
+    same_rolling_donor_rules_as_primary_target: true
+    score_only_when_target_followup_complete: true
+    record_date_admission_and_training_date_counts: true
+
+standardization:
+  method: saturated_cell_outcome_regression
+  baseline_fields: [prior_order, highest_stage, episode_age_days, activity_recency_days]
+  categorical_levels:
+    prior_order: [false, true]
+    highest_stage: [0, 1, 2, 3, 4, 5]
+  bins:
+    interval_closure: left_closed_right_open
+    null_upper_bound: unbounded
+    episode_age_days_edges: [0, 7, 30, 60, 120, null]
+    activity_recency_days_edges: [0, 1, 7, 30, 60]
+  baseline_validation:
+    missing_or_invalid: fail_validation
+    numeric_values_must_be_finite: true
+    episode_age_days_exclusive_lower_bound: 0
+    activity_recency_days_open_interval: [0, 60]
+    activity_recency_days_at_most_episode_age_days: true
+  support:
+    minimum_episodes_per_cell_per_training_date: 20
+    minimum_qualifying_dates_per_cell: 4
+    cell_prediction: mean_of_qualifying_date_specific_cell_risks
+    within_date_episode_weights: equal
+    qualifying_date_weights: equal_within_cell
+    target_cell_weights: observed_target_episode_frequencies
+    extrapolate_unsupported_cells: false
+    report_excluded_target_count_and_fraction: true
+    report_observed_risks_by_support_status_when_nonempty: true
+    point_gap_if_any_unsupported_mass: supported_target_only
+    full_target_if_any_unsupported_mass: worst_case_bounds
+    unsupported_cell_risk_bounds: [0, 1]
+  reporting:
+    probabilities: fractions_0_to_1
+    gap_units: percentage_points
+    zero_supported_target_episodes: no_supported_forecast
+    zero_target_episodes: no_target_forecast
+
+calendar_prediction_uncertainty:
+  method: signed_rolling_origin_placebo_error_quantiles
+  error: observed_supported_risk_minus_forecast_supported_risk
+  calibration_unit: index_date
+  calibration_date_weights: equal
+  calibration_variant: same_date_screen_lookback_timestamp_convention_and_target_subgroup
+  calibration_origins_require_full_calendar_lookback_in_manifest: true
+  require_earlier_calibration_origins: true
+  calibration_followup_end_must_be_at_or_before_forecast_cutoff: true
+  min_calibration_dates: 20
+  quantiles: [0.025, 0.975]
+  quantile_method: linear_type_7
+  clip_risk_endpoints_to: [0, 1]
+  gap_interval_endpoint_order: subtract_upper_risk_then_lower_risk
+  any_unsupported_target_mass: extend_risk_interval_by_worst_case_bounds
+  zero_supported_target_episodes: no_calibrated_interval
+  below_minimum: report_no_calibrated_interval
+
+task_d_checks:
+  lookback:
+    compare_weeks: [12, 26]
+    alternative_february_1_first_donor_slot_at_utc: "2021-08-03T07:00:00Z"
+    minimum_usable_training_dates_each: 8
+    keep_other_estimator_and_training_rules: true
+    paired_placebos_require_full_calendar_slots_for_both: true
+    first_full_26_week_calendar_placebo_at_utc: "2021-07-06T07:00:00Z"
+    report_forecasts_and_errors_on_intersection_of_target_supports: true
+    empty_support_intersection: no_paired_estimate
+  pre_dispatch_demand:
+    relative_interval: "[cutoff - 7 days, cutoff)"
+    full_log: true
+    use_primary_12_week_donor_dates: true
+    shopping_events_manifest_path: [event_mapping, shopping]
+    order_events_manifest_path: [stage_codes, "3", event_names]
+    count_unit_by_event_family: distinct_pair_timestamp_bundles
+    rate_denominator: distinct_pairs_with_any_event_in_window
+    rate_multiplier: 1000
+    summaries: [raw_count, rate, equal_date_reference_mean, rank_range_among_references_and_target]
+  advanced_stage_fulfillment:
+    definition_status: locked_manifest_based_operationalization
+    preliminary_exact_rule_in_manifest: false
+    primary_subset:
+      prior_order: true
+      highest_stage: [4, 5]
+    parent_reference:
+      prior_order: true
+    parent_february_1_manifest_checkpoints:
+      eligible_episodes: 8911
+      issued_episodes: 260
+      shipped_episodes: 1033
+    use_primary_12_week_donor_dates_and_cell_models: true
+    report_issuance_risk_as_descriptive: true
+    calibrate_with_same_subgroup_placebos: true
+    audit_informed_diagnostic: true
+  noon_shipment:
+    shipment_event_manifest_path: [event_mapping, shipment]
+    manifest_shipment_rows: 322949
+    manifest_shipment_rows_at_midnight_utc: 322949
+    change_to_same_utc_date_time: "12:00:00"
+    shift_before_pair_bundling_and_episode_construction: true
+    rebuild_frozen_eligibility_baseline_issuance_and_outcomes: true
+    keep_manifest_utc_cutoffs_and_source_coverage: true
+    rerun_primary_forecast_backtests_and_calibration: true
+    report_membership_changes_by: [customer_id, account_id]
+    report_metrics: [eligible_count, observed_risk, forecast, gap, excluded_target_mass]

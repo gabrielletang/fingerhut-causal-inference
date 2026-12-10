@@ -1,0 +1,10 @@
+{
+  "event_export": {
+    "bytes": 4469499370,
+    "sha256": "24562385a322f62fa6fef8dbe39bea149356b75554110e291e0baf1f96b025f0"
+  },
+  "event_definitions": {
+    "bytes": 1251,
+    "sha256": "cc99e14adb784c07c09a74c150be1263f6e5d102d019fcc5eeb724f3b4af5f48"
+  }
+}

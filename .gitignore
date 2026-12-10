@@ -1,0 +1,26 @@
+# Source exports and bulky cohort builds
+/data/
+/export.csv
+/event-definitions.csv
+*.parquet
+/.cohort-build-*/
+
+# Local files and report intermediates
+.DS_Store
+__pycache__/
+*.py[cod]
+/.quarto/
+/report/.quarto/
+/report/_table1.tex
+/report/_table2.tex
+/report/_folds.tex
+/report/main.tex
+/report/main.log
+/report/main_files/
+/dispatch-forecast-backtest.png
+
+# Regenerated analysis outputs
+/audit/cohort_manifest.json
+/figures/fig2_backtest.pdf
+/results/
+.DS_Store
